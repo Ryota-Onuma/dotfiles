@@ -1,0 +1,26 @@
+# Public repo. Keep secrets and machine-local overrides out of git.
+
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+id_ecdsa
+credentials.json
+client_secret*.json
+service-account*.json
+secrets/
+.secrets/
+
+# Local agent or shell overrides (the old zshrc sample lived next to an untracked env.zsh).
+*.local
+CLAUDE.local.md
+zshrc/env.zsh
+
+.DS_Store
+*~
+*.swp
