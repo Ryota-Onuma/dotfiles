@@ -1,6 +1,6 @@
 # Tools
 
-Checked 2026-12-08. Do not introduce a tool or a library the project does not already use.
+Do not introduce a tool or a library the project does not already use.
 
 ## Checker
 
@@ -23,7 +23,7 @@ Biome `noExcessiveCognitiveComplexity` exists (diagnostic `lint/complexity/noExc
 Follow the import that is already there.
 
 - No library: a discriminated union.
-- `neverthrow`: keep it. Issue 670 is open. On 2026-01-29 the maintainer said the library is feature-complete for the API he wanted, that time is limited, and that forks are welcome. Commenters named other libraries. That is not a request to migrate this project.
+- `neverthrow`: keep it. Issue 670 is open. The maintainer said the library is feature-complete for the API he wanted, that time is limited, and that forks are welcome. Commenters named other libraries. That is not a request to migrate this project.
 - `effect`: keep it. The comparison page is an API map (`ok`/`Either.right`, `err`/`Either.left`, `map`/`Either.map`, `mapErr`/`Either.mapLeft`), not a migration order. Current path: `https://effect.website/docs/v3/additional-resources/effect-vs-neverthrow`.
 
 ## fast-check
