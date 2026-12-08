@@ -1,0 +1,7 @@
+diff --git a/notes.py b/notes.py
+--- a/notes.py
++++ b/notes.py
+@@ -1,2 +1,2 @@
+-# count items
++# number of items
+ def total(items):

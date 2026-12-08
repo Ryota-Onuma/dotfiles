@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/onu-review/finding.schema.json",
+  "title": "Review finding",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["file", "line", "category", "severity", "scenario", "evidence"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "file": { "type": "string", "minLength": 1 },
+    "line": { "type": "integer", "minimum": 1 },
+    "category": {
+      "type": "string",
+      "enum": [
+        "correctness",
+        "security",
+        "boundary",
+        "data-loss",
+        "validation",
+        "leak",
+        "concurrency",
+        "style",
+        "other"
+      ]
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["Important", "Nit", "Pre-existing"]
+    },
+    "scenario": { "type": "string", "minLength": 1 },
+    "evidence": { "type": "string", "minLength": 1 },
+    "style_only": { "type": "boolean" },
+    "in_diff": { "type": "boolean" },
+    "pattern": { "type": "string" }
+  }
+}
