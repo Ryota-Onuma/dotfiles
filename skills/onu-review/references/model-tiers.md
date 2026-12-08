@@ -1,6 +1,6 @@
 # Model tiers
 
-Checked 2026-12-08. Do not invent a model id. If a catalog below does not list Gemini 4 Neon as a pin, the agent file does not pin one.
+Do not invent a model id. If a catalog below does not list Gemini 4 Neon as a pin, the agent file does not pin one.
 
 ## Preferred model
 
@@ -12,7 +12,7 @@ That id is the API id. It is not, by itself, a Claude Code, Cursor, or Codex age
 
 ## Claude Code
 
-Source: [Create custom subagents](https://code.claude.com/docs/en/sub-agents), checked 2026-12-08.
+Source: [Create custom subagents](https://code.claude.com/docs/en/sub-agents).
 
 - File: `~/.claude/agents/*.md`
 - `model`: `sonnet`, `opus`, `haiku`, `fable`, a Claude model id such as `claude-opus-5-5`, or `inherit`. Gemini 4 Neon is not in that list.
@@ -22,7 +22,7 @@ The Claude agent files omit `model` and `effort`. The subagent then follows Clau
 
 ## Cursor
 
-Sources: [Subagents](https://cursor.com/docs/subagents) and [Models](https://cursor.com/docs/models), checked 2026-12-08.
+Sources: [Subagents](https://cursor.com/docs/subagents) and [Models](https://cursor.com/docs/models).
 
 - File: `~/.cursor/agents/*.md`
 - `model`: `inherit`, or a model id. Effort is bracket syntax on that id, for example `claude-opus-5[effort=high]`. Documented effort example values include `high`. `medium` is the same `effort=` key.
@@ -32,7 +32,7 @@ At run time, if the model picker shows Gemini 4 Neon, pin that picker's id with 
 
 ## Codex
 
-Source: [Subagents](https://developers.openai.com/codex/subagents), checked 2026-12-08.
+Source: [Subagents](https://developers.openai.com/codex/subagents).
 
 - File: `~/.codex/agents/*.toml`
 - Required keys: `name`, `description`, `developer_instructions`

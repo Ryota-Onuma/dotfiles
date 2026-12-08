@@ -92,4 +92,4 @@ PY
 python3 "$ROOT/scripts/validate-skills.py" "$DEST"
 KEEP=1
 printf 'created %s/SKILL.md\n' "$DEST"
-printf 'next: edit it, then run ./scripts/install-skills.sh\n'
+printf 'next: edit it, then run ./scripts/install.sh\n'

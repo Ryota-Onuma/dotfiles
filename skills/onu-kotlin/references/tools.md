@@ -1,6 +1,6 @@
 # Tools
 
-Checked 2026-12-08. Do not add a plugin or a library the project does not already use.
+Do not add a plugin or a library the project does not already use.
 
 ## Checker
 
@@ -20,7 +20,7 @@ Use it only when the project already imports it. The Raise page maps `flatMap` t
 
 ## Coroutines
 
-`kotlinx.coroutines` issue 1814 is open. `runCatching` catches `CancellationException`. The 2024-02-14 maintainer comment says a correct broad catch calls `ensureActive()` rather than assuming every `CancellationException` belongs to this coroutine. See the review rubric.
+`kotlinx.coroutines` issue 1814 is open. `runCatching` catches `CancellationException`. The maintainer comment says a correct broad catch calls `ensureActive()` rather than assuming every `CancellationException` belongs to this coroutine. See the review rubric.
 
 ## Tests
 
