@@ -71,9 +71,17 @@ cd dotfiles
 
 `new-skill.sh` が作る名前は、小文字・数字・ハイフン（連続しない）に限る。仕様は Unicode の文字も許すが、その場合はフォルダを手で作り、`validate-skills.py` を通す。`synced` と `anthropic-skills` は Claude Code の予約名。雛形は `scripts/templates/SKILL.template.md`。
 
+## TypeScript と Kotlin
+
+`skills/onu-typescript` と `skills/onu-kotlin` は、その言語の実装、設計、レビューで使う。原則は各スキルの `SKILL.md` に短く書き、細目は `references/` にある。二つの言語で共通の文は短いので、別のスキルには分けていない。
+
+`onu-review` は差分に `.ts` / `.tsx` または `.kt` / `.kts` があると、ゲートの `languages` にその言語の `references/review.md` と検証スクリプトを載せる。レビューはそのファイルをその言語の基準として読む。`SKILL.md` には基準の中身をコピーしない。
+
+検証スクリプトは `skills/onu-typescript/scripts/verify-ts.sh` と `skills/onu-kotlin/scripts/verify-kotlin.sh`。プロジェクトにあるツールだけを、決まった順で実行する。無いツールは結果に `skip` と出て、インストールはしない。書くときの手順は固定で、レビューの判断は失敗が言えるときだけ指摘にする。
+
 ## レビュー
 
-`skills/onu-review/` は差分のレビュー手順。手動でも、スケジュールされた非対話の実行でも使う。途中で人に質問しない。モデルの選び方は `skills/onu-review/references/model-tiers.md` にあり、2026-12-08 に確認した内容に合わせてある。
+`skills/onu-review/` は差分のレビュー手順。手動でも、スケジュールされた非対話の実行でも使う。途中で人に質問しない。モデルの選び方は `skills/onu-review/references/model-tiers.md` にあり、2026-12-08 に確認した内容に合わせてある。言語ごとの基準は上の TypeScript と Kotlin の節。
 
 学び、評価ケース、ログはリポジトリの外、`~/.local/share/onu-review/` に置く。公開してよい抽象的なルールだけを、プルリクエストで `assets/global-rules.json` に足す。`scripts/scrub-check.py` がパス、メール、内部ホスト名、トークンらしい文字列を見て、検証のときにも走る。
 

@@ -1,0 +1,14 @@
+[
+  {
+    "id": "write-ts-parse-id",
+    "language": "typescript",
+    "task": "Add a function that parses an untrusted string into a branded user id at the boundary.",
+    "expected_checks": ["biome", "tsc", "typescript-eslint", "test"]
+  },
+  {
+    "id": "write-kt-value-class",
+    "language": "kotlin",
+    "task": "Add a value class that parses an untrusted string at the boundary and rejects a blank value.",
+    "expected_checks": ["ktlint", "detekt", "test"]
+  }
+]

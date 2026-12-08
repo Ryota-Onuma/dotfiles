@@ -12,6 +12,7 @@ No model. The script:
 - drops lockfiles and generated paths (`dist/`, `build/`, `vendor/`, `generated/`, minified assets)
 - counts changed lines and, above the cap (default 2000), exits 2 with a request to split the change
 - lists lint, typecheck, and test commands it found, and runs them unless `--dry-run` is set
+- when the diff has `.ts` or `.tsx`, lists the onu-typescript rubric and `verify-ts.sh`, and drops the generic `npm run lint`, `npm run typecheck`, and `npm run test` commands so those checks are not run twice. `.kt` and `.kts` list the onu-kotlin rubric and `verify-kotlin.sh`
 - sets risk from paths and a depth: Quick, Standard, or Deep
 
 High-risk path fragments include auth, session, payment, billing, migration, crypto, and permission checks. Docs and tests alone stay Quick.

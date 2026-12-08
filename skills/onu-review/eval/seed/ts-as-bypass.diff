@@ -1,0 +1,10 @@
+diff --git a/id.ts b/id.ts
+--- a/id.ts
++++ b/id.ts
+@@ -1,5 +1,5 @@
+ type UserId = string & { readonly UserId: unique symbol };
+ 
+ function parseId(raw: string): UserId {
+-    if (raw.length === 0) return undefined as never;
++    return raw as UserId;
+ }

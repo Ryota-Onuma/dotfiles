@@ -1,0 +1,19 @@
+diff --git a/view.ts b/view.ts
+--- a/view.ts
++++ b/view.ts
+@@ -1,5 +1,14 @@
+ type View = { kind: "loading" } | { kind: "ready"; name: string };
+ 
+ function label(view: View): string {
+-    return view.kind;
++    switch (view.kind) {
++        case "loading":
++            return "loading";
++        case "ready":
++            return view.name;
++        default: {
++            const _exhaustiveCheck: never = view;
++            return _exhaustiveCheck;
++        }
++    }
+ }

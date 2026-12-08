@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -86,6 +87,52 @@ def depth_for(files: list[dict]) -> tuple[str, str]:
     return "medium", "Standard"
 
 
+LANGUAGE_SUFFIXES = {
+    ".ts": "typescript",
+    ".tsx": "typescript",
+    ".kt": "kotlin",
+    ".kts": "kotlin",
+}
+TS_NPM = {"npm run lint", "npm run typecheck", "npm run test"}
+
+
+def skills_root() -> Path:
+    return Path(__file__).resolve().parent.parent.parent
+
+
+def language_entries(files: list[dict]) -> list[dict]:
+    ids: list[str] = []
+    for item in files:
+        lang = LANGUAGE_SUFFIXES.get(Path(item["path"]).suffix.lower())
+        if lang and lang not in ids:
+            ids.append(lang)
+    root = skills_root()
+    catalog = {
+        "typescript": {
+            "id": "typescript",
+            "rubric": str(root / "onu-typescript" / "references" / "review.md"),
+            "verify": str(root / "onu-typescript" / "scripts" / "verify-ts.sh"),
+        },
+        "kotlin": {
+            "id": "kotlin",
+            "rubric": str(root / "onu-kotlin" / "references" / "review.md"),
+            "verify": str(root / "onu-kotlin" / "scripts" / "verify-kotlin.sh"),
+        },
+    }
+    return [catalog[lang] for lang in ids]
+
+
+def verify_commands(languages: list[dict], repo: Path | None) -> list[str]:
+    if repo is None:
+        return []
+    commands = []
+    for item in languages:
+        script = item.get("verify")
+        if script and Path(script).is_file():
+            commands.append(f"bash {shlex.quote(script)} --repo {shlex.quote(str(repo))}")
+    return commands
+
+
 def planned_commands(repo: Path | None) -> list[str]:
     if repo is None or not repo.is_dir():
         return []
@@ -162,13 +209,18 @@ def main(argv: list[str]) -> int:
     kept = [item for item in parsed if not excluded(item["path"])]
     changed = sum(item["added"] + item["removed"] for item in kept)
     risk, depth = depth_for(kept)
+    languages = language_entries(kept)
     commands = planned_commands(args.repo)
+    if any(item["id"] == "typescript" for item in languages):
+        commands = [command for command in commands if command not in TS_NPM]
+    commands = verify_commands(languages, args.repo) + commands
     packet = {
         "risk": risk,
         "depth": depth,
         "changed_lines": changed,
         "dropped": dropped,
         "files": kept,
+        "languages": languages,
         "checks": commands,
         "check_results": [],
     }

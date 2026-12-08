@@ -260,6 +260,8 @@ def report(skill: Path) -> bool:
 def scrub(skill: Path) -> bool:
     script = skill / "scripts" / "scrub-check.py"
     if not script.is_file():
+        script = skill.parent / "onu-review" / "scripts" / "scrub-check.py"
+    if not script.is_file():
         return True
     completed = subprocess.run([sys.executable, str(script), str(skill)], check=False)
     return completed.returncode == 0

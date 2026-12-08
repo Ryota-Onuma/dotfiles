@@ -1,0 +1,13 @@
+diff --git a/view.ts b/view.ts
+--- a/view.ts
++++ b/view.ts
+@@ -1,5 +1,7 @@
+-type View = { kind: "ready"; name: string };
++type View = { loading: boolean; error: boolean; user: { name: string } | null };
+ 
+ function label(view: View): string {
+-    return view.name;
++    if (view.loading) return "loading";
++    if (view.error) return "error";
++    return view.user!.name;
+ }
