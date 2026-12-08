@@ -42,6 +42,29 @@ def score(cases: list[dict], predictions: dict) -> dict:
     }
 
 
+WRITE_CHECKS = {
+    "typescript": ["biome", "tsc", "typescript-eslint", "test"],
+    "kotlin": ["ktlint", "detekt", "test"],
+}
+
+
+def write_tasks(seed: Path) -> tuple[list[dict], str]:
+    path = seed / "write-tasks.json"
+    if not path.is_file():
+        return [], "missing write-tasks.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, list) or not payload:
+        return [], "write-tasks.json must be a non-empty list"
+    for task in payload:
+        language = task.get("language")
+        expected = task.get("expected_checks")
+        if not task.get("id") or not str(task.get("task") or "").strip():
+            return [], "a write task needs an id and a task"
+        if expected != WRITE_CHECKS.get(language):
+            return [], f"{task.get('id')}: expected_checks must match the verify script"
+    return payload, ""
+
+
 def regression(rules: list[dict], cases: list[dict]) -> list[str]:
     blocked = []
     for rule in rules:
@@ -82,8 +105,13 @@ def main(argv: list[str]) -> int:
     if not args.dry_run:
         print("eval-run: pass --dry-run (no model is called from this script)", file=sys.stderr)
         return 2
+    tasks, task_error = write_tasks(seed)
+    if task_error:
+        print(f"eval-run: {task_error}", file=sys.stderr)
+        return 1
     predictions = json.loads((seed / "fixture-predictions.json").read_text(encoding="utf-8"))
     report = score(cases, predictions)
+    report["write_tasks"] = len(tasks)
     gate = Path(__file__).resolve().parent / "gate.py"
     for case in cases:
         diff = seed / case["diff"]
@@ -97,6 +125,14 @@ def main(argv: list[str]) -> int:
         if completed.returncode not in (0, 2):
             print(completed.stderr, file=sys.stderr)
             return completed.returncode
+        language = case.get("language")
+        if not language:
+            continue
+        packet = json.loads(completed.stdout)
+        match = next((item for item in packet.get("languages", []) if item.get("id") == language), None)
+        if match is None or not Path(match.get("rubric", "")).is_file():
+            print(f"eval-run: {case['id']} did not load the {language} rubric", file=sys.stderr)
+            return 1
     print(json.dumps(report, indent=2))
     if args.store:
         write_json(args.store / "eval-report.json", report)

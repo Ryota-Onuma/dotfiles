@@ -34,6 +34,10 @@ If any of those is missing, drop the finding. Do not upgrade a guess to Importan
 
 security, data-loss, validation, and leak. A learned rule must not hide them.
 
+## Language rubrics
+
+The gate packet may list a language rubric. Apply it only when you can name an input and a wrong result. A missed preference with no failure is still not a finding.
+
 ## Tone
 
 State the failure. Do not add praise, recap the whole change, or list style nits to look thorough.

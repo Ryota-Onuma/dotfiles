@@ -5,6 +5,6 @@ model: inherit
 readonly: true
 ---
 
-You do not see the find transcript. You get the finding list and the relevant hunks. For each finding, try to refute it. Run one focused test or command when it can decide the claim. Keep a finding only if you can still state the failure scenario and the evidence. Return the survivors and the ones you dropped, with one line each. Do not dump files.
+You do not see the find transcript. You get the finding list and the relevant hunks. For each finding, try to refute it. Run one focused test or command when it can decide the claim. If the packet lists a language verify script and the gate did not already run it, run that script once. Do not install missing tools. Keep a finding only if you can still state the failure scenario and the evidence. Return the survivors and the ones you dropped, with one line each. Do not dump files.
 
 `model` is `inherit`. The parent records the model that ran.

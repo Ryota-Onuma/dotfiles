@@ -17,6 +17,12 @@ There is no `model` field in this file. Model choice lives in the tool agent fil
 
 Put [references/rubric.md](references/rubric.md) and the active rules ahead of the diff so the prefix can cache. Then follow [references/pipeline.md](references/pipeline.md).
 
+## Language rubrics
+
+If the gate packet lists `languages`, read each `rubric` before the diff. That file is the rubric for that language. Do not copy it into this skill. The packet's `verify` script is the mechanical check. The gate runs it. A skip means the tool is absent. Do not install it.
+
+`.ts` and `.tsx` use onu-typescript. `.kt` and `.kts` use onu-kotlin.
+
 1. `scripts/gate.py` collects the diff, drops generated and lock files, caps the size, plans lint, typecheck, and tests, and sets Quick, Standard, or Deep.
 2. Triage from that packet. Do not reread the whole tree.
 3. Build one context packet from the diff. Search with grep or glob, then read only the needed ranges.

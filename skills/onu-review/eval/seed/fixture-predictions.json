@@ -32,5 +32,51 @@
       "evidence": "the range check before the lookup was removed"
     }
   ],
-  "clean-comment": []
+  "clean-comment": [],
+  "ts-boolean-flags": [
+    {
+      "file": "view.ts",
+      "line": 6,
+      "category": "correctness",
+      "severity": "Important",
+      "pattern": "boolean flags encode overlapping states",
+      "scenario": "loading and error can both be true, and user can be null when both are false, so user! throws or the error is hidden.",
+      "evidence": "return view.user!.name after independent boolean flags"
+    }
+  ],
+  "ts-as-bypass": [
+    {
+      "file": "id.ts",
+      "line": 4,
+      "category": "validation",
+      "severity": "Important",
+      "pattern": "type assertion skips the parse",
+      "scenario": "An empty string is returned as a UserId and later treated as already parsed.",
+      "evidence": "return raw as UserId"
+    }
+  ],
+  "ts-clean-union": [],
+  "kt-runcatching": [
+    {
+      "file": "load.kt",
+      "line": 2,
+      "category": "correctness",
+      "severity": "Important",
+      "pattern": "runCatching swallows CancellationException",
+      "scenario": "Cancellation becomes a fallback user, so the coroutine keeps going after it was cancelled.",
+      "evidence": "runCatching { fetch() }.getOrElse { fallback() }"
+    }
+  ],
+  "kt-illegal-state": [
+    {
+      "file": "order.kt",
+      "line": 1,
+      "category": "correctness",
+      "severity": "Important",
+      "pattern": "boolean pair allows paid and refunded",
+      "scenario": "An order with paid and refunded both true is a real value, and receipt returns both for a state that cannot happen.",
+      "evidence": "data class Order(val paid: Boolean, val refunded: Boolean, val amount: Int)"
+    }
+  ],
+  "kt-clean-sealed": []
 }

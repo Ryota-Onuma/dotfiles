@@ -1,0 +1,16 @@
+diff --git a/order.kt b/order.kt
+--- a/order.kt
++++ b/order.kt
+@@ -1,6 +1,7 @@
+-sealed interface Order {
+-    data class Open(val amount: Int) : Order
+-    data class Paid(val amount: Int) : Order
+-}
++data class Order(val paid: Boolean, val refunded: Boolean, val amount: Int)
+ 
+ fun receipt(order: Order): String {
+-    return "open"
++    if (order.paid && order.refunded) return "both"
++    if (order.paid) return "paid"
++    return "open"
+ }
