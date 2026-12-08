@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Scaffold skills/<name>/SKILL.md from the author-skill template.
+# Scaffold skills/<name>/SKILL.md from scripts/templates/SKILL.template.md.
 # usage: ./scripts/new-skill.sh <name> <description>
 
 set -euo pipefail
@@ -71,7 +71,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-python3 - "$DEST" "$NAME" "$DESC" "$ROOT/skills/author-skill/assets/SKILL.template.md" <<'PY'
+python3 - "$DEST" "$NAME" "$DESC" "$ROOT/scripts/templates/SKILL.template.md" <<'PY'
 import sys
 from pathlib import Path
 

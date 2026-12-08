@@ -10,6 +10,7 @@ mappings, one level of nesting, quoted scalars, and block scalars.
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import unicodedata
 from pathlib import Path
@@ -256,6 +257,14 @@ def report(skill: Path) -> bool:
     return True
 
 
+def scrub(skill: Path) -> bool:
+    script = skill / "scripts" / "scrub-check.py"
+    if not script.is_file():
+        return True
+    completed = subprocess.run([sys.executable, str(script), str(skill)], check=False)
+    return completed.returncode == 0
+
+
 def main(argv: list[str]) -> int:
     script_root = Path(__file__).resolve().parent.parent
     root = Path(argv[1]).resolve() if len(argv) > 1 else script_root / "skills"
@@ -263,14 +272,14 @@ def main(argv: list[str]) -> int:
         print("usage: validate-skills.py [skills-dir|skill-dir]", file=sys.stderr)
         return 2
     if (root / "SKILL.md").is_file():
-        return 0 if report(root) else 1
+        return 0 if report(root) and scrub(root) else 1
     failed = False
     skills = iter_skills(root)
     if not skills:
         print(f"ok {root} (no skills)")
         return 0
     for skill in skills:
-        if not report(skill):
+        if not report(skill) or not scrub(skill):
             failed = True
     return 1 if failed else 0
 

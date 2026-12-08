@@ -9,9 +9,10 @@ skills/<name>/SKILL.md    スキル本体。name はフォルダ名と一致さ�
 skills/<name>/scripts/    任意。エージェントが実行するコマンド
 skills/<name>/references/ 任意。必要なときだけ読む資料
 skills/<name>/assets/     任意。雛形や静的ファイル
-scripts/install-skills.sh ホームへリンクする。何度実行しても同じ結果になる
+scripts/install-skills.sh スキルと onu-review のエージェントをホームへリンクする
 scripts/new-skill.sh      新しいスキルの雛形を作る
-scripts/validate-skills.py 形式を調べる
+scripts/validate-skills.py 形式を調べ、scrub-check も走らせる
+scripts/templates/        new-skill.sh が使う雛形
 ```
 
 スキルはコピーしない。リンクの先を編集すると、どのツールから見ても同じファイルになる。`git pull` のあと、もう一度 `./scripts/install-skills.sh` を実行する。
@@ -36,6 +37,18 @@ scripts/validate-skills.py 形式を調べる
 
 残る重複は1つ。Cursor は互換のため `~/.claude/skills` も読むので、同じスキルがメニューに2行出ることがある。中身は1つのディレクトリ。Claude Code に渡すにはこのパスが必要で、追加の検索パスはドキュメントにない。
 
+## エージェント
+
+`onu-review` はツールごとの定義を `skills/onu-review/agents/` に置く。`install-skills.sh` はスキルと同じやり方で、次のファイルへリンクする。
+
+| ツール | リンク先 |
+| --- | --- |
+| Claude Code | `~/.claude/agents/` |
+| Cursor | `~/.cursor/agents/` |
+| Codex | `~/.codex/agents/` |
+
+Cursor は同じ名前が `~/.claude/agents/` にもあるとき、`~/.cursor/agents/` を優先する。Terminal UI が読む `~/.grok/agents/` には張らない。Codex の TOML は Cursor のエージェント一覧には入らない。
+
 ## 新しい PC
 
 macOS と Linux。Python 3 が要る。
@@ -56,9 +69,13 @@ cd dotfiles
 ./scripts/install-skills.sh
 ```
 
-`new-skill.sh` が作る名前は、小文字・数字・ハイフン（連続しない）に限る。仕様は Unicode の文字も許すが、その場合はフォルダを手で作り、`validate-skills.py` を通す。`synced` と `anthropic-skills` は Claude Code の予約名。
+`new-skill.sh` が作る名前は、小文字・数字・ハイフン（連続しない）に限る。仕様は Unicode の文字も許すが、その場合はフォルダを手で作り、`validate-skills.py` を通す。`synced` と `anthropic-skills` は Claude Code の予約名。雛形は `scripts/templates/SKILL.template.md`。
 
-書き方の手順自体がスキル `author-skill` になっている。雛形は `skills/author-skill/assets/SKILL.template.md`。
+## レビュー
+
+`skills/onu-review/` は差分のレビュー手順。手動でも、スケジュールされた非対話の実行でも使う。途中で人に質問しない。モデルの選び方は `skills/onu-review/references/model-tiers.md` にあり、2026-12-08 に確認した内容に合わせてある。
+
+学び、評価ケース、ログはリポジトリの外、`~/.local/share/onu-review/` に置く。公開してよい抽象的なルールだけを、プルリクエストで `assets/global-rules.json` に足す。`scripts/scrub-check.py` がパス、メール、内部ホスト名、トークンらしい文字列を見て、検証のときにも走る。
 
 ## 公開リポジトリ
 
@@ -76,3 +93,4 @@ cd dotfiles
 - [Cursor の Agent Skills](https://cursor.com/docs/skills)。個人用は `~/.agents/skills` と `~/.cursor/skills`。Terminal UI は `~/.grok/skills` と `~/.agents/skills`。互換で `~/.claude/skills` と `~/.codex/skills` も読む。同じ名前はメニューで別行になる。
 - [Claude Code の Skills](https://code.claude.com/docs/en/skills)。個人用は `~/.claude/skills/<name>/SKILL.md`。スキルフォルダのシンボリックリンクを読む。
 - [Codex の Build skills](https://developers.openai.com/codex/skills)。ユーザーの場所は `$HOME/.agents/skills`。スキルフォルダのシンボリックリンクを読む。`~/.codex/skills` は古い名前で、ドキュメントの表にはない。
+- [Claude Code のサブエージェント](https://code.claude.com/docs/en/sub-agents)、[Cursor の Subagents](https://cursor.com/docs/subagents)、[Codex の Subagents](https://developers.openai.com/codex/subagents)。2026-12-08 に確認。モデル欄の違いは `skills/onu-review/references/model-tiers.md`。

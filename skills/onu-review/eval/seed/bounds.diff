@@ -1,0 +1,8 @@
+diff --git a/items.py b/items.py
+--- a/items.py
++++ b/items.py
+@@ -1,4 +1,2 @@
+ def item(values, index):
+-    if index < 0 or index >= len(values):
+-        raise IndexError(index)
+     return values[index]

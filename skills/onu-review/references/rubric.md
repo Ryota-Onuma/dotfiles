@@ -1,0 +1,39 @@
+# Rubric
+
+This file is stable on purpose. Put it, then the active rules, before the diff so a repeated prefix can be cached. Do not rewrite it per run.
+
+## What counts
+
+Report a bug that can fail, corrupt data, skip a check, or cross a trust boundary on a realistic input. Name the input and the wrong result.
+
+## What does not count
+
+- Formatting, naming, comments, and preferences
+- A suggestion with no failure
+- A pre-existing issue the diff does not touch or make reachable
+- The same defect already reported in an earlier round of this review
+
+## Severity
+
+- Important: a user, caller, or attacker can hit the failure, or data can be lost or leaked
+- Nit: a real defect with a narrow or unlikely trigger. Hidden unless the caller asks for everything
+- Pre-existing: the line is outside this diff. Hidden by default
+
+## Evidence
+
+Each finding has:
+
+- `file` and `line` in the new file
+- `category`: correctness, security, boundary, data-loss, validation, leak, concurrency, or other
+- `scenario`: the input and the wrong outcome, in one or two sentences
+- `evidence`: the specific expression or missing check
+
+If any of those is missing, drop the finding. Do not upgrade a guess to Important.
+
+## Categories that cannot be suppressed
+
+security, data-loss, validation, and leak. A learned rule must not hide them.
+
+## Tone
+
+State the failure. Do not add praise, recap the whole change, or list style nits to look thorough.

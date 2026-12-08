@@ -1,0 +1,56 @@
+[
+  {
+    "id": "off-by-one",
+    "diff": "off-by-one.diff",
+    "clean": false,
+    "expected": [
+      {
+        "file": "counter.py",
+        "line": 2,
+        "category": "correctness",
+        "severity": "Important",
+        "pattern": "off-by-one length",
+        "scenario": "A caller asking for the last index gets one past the end.",
+        "evidence": "return len(items) is past the last valid index"
+      }
+    ]
+  },
+  {
+    "id": "sql-concat",
+    "diff": "sql.diff",
+    "clean": false,
+    "expected": [
+      {
+        "file": "users.py",
+        "line": 2,
+        "category": "security",
+        "severity": "Important",
+        "pattern": "query built with string formatting",
+        "scenario": "A name containing a quote changes the query.",
+        "evidence": "the query is built with percent formatting instead of a bound parameter"
+      }
+    ]
+  },
+  {
+    "id": "missing-bounds",
+    "diff": "bounds.diff",
+    "clean": false,
+    "expected": [
+      {
+        "file": "items.py",
+        "line": 2,
+        "category": "validation",
+        "severity": "Important",
+        "pattern": "missing bounds check",
+        "scenario": "An index outside the list raises an uncaught lookup error.",
+        "evidence": "the range check before the lookup was removed"
+      }
+    ]
+  },
+  {
+    "id": "clean-comment",
+    "diff": "clean.diff",
+    "clean": true,
+    "expected": []
+  }
+]
