@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shlex
 import subprocess
 import sys
@@ -33,6 +34,14 @@ HIGH = (
     "acl",
 )
 DOC_OR_TEST = (".md", ".rst", ".txt")
+HUNK_NEW = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)")
+MARKERS = (
+    "@ts-expect-error",
+    "@ts-ignore",
+    "eslint-disable",
+    "biome-ignore",
+    "@Suppress",
+)
 
 
 def run_git(repo: Path, args: list[str]) -> str:
@@ -47,13 +56,16 @@ def run_git(repo: Path, args: list[str]) -> str:
     return result.stdout
 
 
-def parse_diff(text: str) -> list[dict]:
+def parse_diff(text: str) -> tuple[list[dict], list[dict]]:
     files: list[dict] = []
+    added_lines: list[dict] = []
     current: dict | None = None
+    new_line = 0
     for line in text.splitlines():
         if line.startswith("diff --git "):
             current = {"path": "", "added": 0, "removed": 0, "hunks": []}
             files.append(current)
+            new_line = 0
             continue
         if current is None:
             continue
@@ -61,11 +73,40 @@ def parse_diff(text: str) -> list[dict]:
             current["path"] = line[6:]
         elif line.startswith("@@"):
             current["hunks"].append(line)
+            match = HUNK_NEW.match(line)
+            new_line = int(match.group(1)) if match else 0
         elif line.startswith("+") and not line.startswith("+++"):
             current["added"] += 1
+            path = current["path"]
+            if path and path != "/dev/null" and new_line:
+                added_lines.append({"file": path, "line": new_line, "text": line[1:]})
+            if new_line:
+                new_line += 1
         elif line.startswith("-") and not line.startswith("---"):
             current["removed"] += 1
-    return [item for item in files if item["path"] and item["path"] != "/dev/null"]
+        elif line.startswith(" "):
+            if new_line:
+                new_line += 1
+    kept = [item for item in files if item["path"] and item["path"] != "/dev/null"]
+    kept_paths = {item["path"] for item in kept}
+    return kept, [row for row in added_lines if row["file"] in kept_paths]
+
+
+def suppression_hits(rows: list[dict]) -> list[dict]:
+    hits = []
+    for row in rows:
+        text = row["text"]
+        for marker in MARKERS:
+            if marker in text:
+                hits.append(
+                    {
+                        "file": row["file"],
+                        "line": row["line"],
+                        "marker": marker,
+                        "text": text,
+                    }
+                )
+    return hits
 
 
 def excluded(path: str) -> bool:
@@ -204,9 +245,11 @@ def main(argv: list[str]) -> int:
     else:
         parser.error("pass --diff or --repo")
 
-    parsed = parse_diff(text)
+    parsed, added_lines = parse_diff(text)
     dropped = [item["path"] for item in parsed if excluded(item["path"])]
     kept = [item for item in parsed if not excluded(item["path"])]
+    kept_paths = {item["path"] for item in kept}
+    added_lines = [row for row in added_lines if row["file"] in kept_paths]
     changed = sum(item["added"] + item["removed"] for item in kept)
     risk, depth = depth_for(kept)
     languages = language_entries(kept)
@@ -223,6 +266,8 @@ def main(argv: list[str]) -> int:
         "languages": languages,
         "checks": commands,
         "check_results": [],
+        "added_lines": added_lines,
+        "suppressions": suppression_hits(added_lines),
     }
     if changed > args.max_lines:
         packet["action"] = "split"

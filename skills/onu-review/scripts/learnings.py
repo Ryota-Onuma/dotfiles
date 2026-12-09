@@ -110,6 +110,10 @@ def add_learning(root: Path, args: argparse.Namespace) -> int:
         "evidence_count": evidence,
         "last_confirmed": today(),
     }
+    if args.proof:
+        row["proof"] = args.proof
+    if args.closure:
+        row["closure"] = args.closure
     append_jsonl(learning_path(root), row)
     print(row["id"])
     return 0
@@ -134,9 +138,24 @@ def tick(root: Path, seed: Path) -> int:
     for row in rows:
         by_pattern.setdefault(row["pattern"], []).append(row)
     signals = {row["pattern"] for row in read_jsonl(signals_path(root))}
+    prevented = {
+        pattern
+        for pattern, group in by_pattern.items()
+        if any(row.get("closure") in {"lint", "tests"} for row in group)
+    }
+    if prevented:
+        still = []
+        for rule in rules:
+            if rule.get("pattern") in prevented:
+                log_event(root, "deleted", rule.get("pattern") or "", rule.get("kind") or "detect")
+                continue
+            still.append(rule)
+        rules = still
     known = {rule["pattern"]: rule for rule in rules}
 
     for pattern, group in by_pattern.items():
+        if pattern in prevented:
+            continue
         if len(group) < 3:
             continue
         kind = kind_for(group)
@@ -222,6 +241,12 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--repo", type=Path)
     parser.add_argument("--store", type=Path)
     parser.add_argument("--pattern", default="")
+    parser.add_argument("--proof", default="", choices=("", "ran", "traced", "none"))
+    parser.add_argument(
+        "--closure",
+        default="",
+        choices=("", "design", "types", "lint", "tests", "docs"),
+    )
     parser.add_argument("--verdict", default="fixed")
     parser.add_argument("--reason", default="")
     parser.add_argument("--category", default="correctness")

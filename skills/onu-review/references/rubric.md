@@ -27,8 +27,26 @@ Each finding has:
 - `category`: correctness, security, boundary, data-loss, validation, leak, concurrency, or other
 - `scenario`: the input and the wrong outcome, in one or two sentences
 - `evidence`: the specific expression or missing check
+- `proof`, as defined below
 
-If any of those is missing, drop the finding. Do not upgrade a guess to Important.
+If file, line, scenario, or evidence is missing, drop the finding. Do not upgrade a guess to Important.
+
+## Proof
+
+`proof` has one of two shapes.
+
+- `ran`: `kind` is `ran`. `command` is what was executed. `output` is what came back. Both are non-empty.
+- `traced`: `kind` is `traced`. `ref` is `file:line` for a line that shows the failure.
+
+A finding with neither shape is not Important. The filter turns that severity into Nit.
+
+## One cause
+
+Findings that share `pattern` are one defect. Keep a single finding. `locations` lists every file and line. `pattern` is also the exact string the filter searches for on added lines, so use a fragment from the buggy expression when other copies should be attached.
+
+## Tests
+
+Do not file a note that only asks for more tests. A finding about a test is allowed when `missed` names a concrete bug the current test would still pass. A test path, or `focus` set to `test`, with no `missed` value is dropped. One such bug is an assertion whose expected value is produced by calling the same function the test claims to check.
 
 ## Categories that cannot be suppressed
 

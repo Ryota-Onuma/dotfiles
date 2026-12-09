@@ -31,6 +31,32 @@
     "evidence": { "type": "string", "minLength": 1 },
     "style_only": { "type": "boolean" },
     "in_diff": { "type": "boolean" },
-    "pattern": { "type": "string" }
+    "pattern": { "type": "string" },
+    "focus": { "type": "string", "enum": ["test"] },
+    "missed": { "type": "string", "minLength": 1 },
+    "locations": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "line"],
+        "properties": {
+          "file": { "type": "string", "minLength": 1 },
+          "line": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "proof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["ran", "traced"] },
+        "command": { "type": "string" },
+        "output": { "type": "string" },
+        "ref": { "type": "string" }
+      }
+    }
   }
 }

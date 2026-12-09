@@ -32,8 +32,24 @@ def main(argv: list[str]) -> int:
         for category, items in groups.items():
             print(f"\n## {category}")
             for finding in items:
-                print(f"- {finding['file']}:{finding['line']} {finding['scenario']}")
+                places = finding.get("locations")
+                if not isinstance(places, list) or not places:
+                    places = [{"file": finding.get("file"), "line": finding.get("line")}]
+                where = ", ".join(
+                    f"{item.get('file')}:{item.get('line')}"
+                    for item in places
+                    if isinstance(item, dict)
+                )
+                print(f"- {where} {finding['scenario']}")
                 print(f"  evidence: {finding['evidence']}")
+                proof = finding.get("proof")
+                if isinstance(proof, dict) and proof.get("kind") == "ran":
+                    output = " ".join(str(proof.get("output") or "").split())
+                    if len(output) > 300:
+                        output = output[:300] + "..."
+                    print(f"  proof: ran {proof.get('command', '')} => {output}")
+                elif isinstance(proof, dict) and proof.get("kind") == "traced":
+                    print(f"  proof: traced {proof.get('ref', '')}")
 
     model = ""
     effort = ""

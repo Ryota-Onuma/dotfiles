@@ -26,6 +26,7 @@ A skip is a valid result for a missing tool. The task is not done until the scri
 
 - resolution rate: `fixed / labeled`
 - wrong rate: `wrong / labeled`
+- false-positive rate by proof kind: labeled rows with verdict `wrong` and reason `false_positive`, divided by labeled rows whose proof is `ran`, `traced`, or `none`. A row with no proof counts as `none`
 - recall on seeded cases, from the last eval report
 - false alarms on clean cases
 - mean rounds to a pass
