@@ -24,6 +24,15 @@ def rate(part: int, whole: int) -> str:
     return f"{part / whole:.3f}"
 
 
+def proof_kind(row: dict) -> str:
+    raw = row.get("proof")
+    if isinstance(raw, dict):
+        raw = raw.get("kind")
+    if raw in {"ran", "traced"}:
+        return str(raw)
+    return "none"
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Review metrics from the private store")
     parser.add_argument("--repo", type=Path)
@@ -65,6 +74,17 @@ def main(argv: list[str]) -> int:
     print(f"labeled: {len(labeled)}")
     print(f"resolution_rate: {rate(fixed, len(labeled))}")
     print(f"wrong_rate: {rate(wrong, len(labeled))}")
+    by_proof: dict[str, list[dict]] = {kind: [] for kind in ("ran", "traced", "none")}
+    for row in labeled:
+        by_proof[proof_kind(row)].append(row)
+    for kind in ("ran", "traced", "none"):
+        group = by_proof[kind]
+        false_positives = sum(
+            1
+            for row in group
+            if row.get("verdict") == "wrong" and row.get("reason") == "false_positive"
+        )
+        print(f"false_positive_rate_{kind}: {rate(false_positives, len(group))}")
     print(f"recall: {recall}")
     print(f"false_alarms: {false_alarms}")
     print(f"rounds_to_pass: {mean_rounds}")
