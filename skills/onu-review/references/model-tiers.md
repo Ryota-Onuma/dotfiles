@@ -8,7 +8,7 @@ Google's model id is `gemini-4-neon`. Thinking levels are `low`, `medium`, `high
 
 Sources: [Gemini 4 Neon](https://ai.google.dev/gemini-api/docs/models/gemini-4-neon) and the thinking-level table in Google's Gemini 4 Neon guide.
 
-That id is the API id. It is not, by itself, a Claude Code, Cursor, or Codex agent-file id.
+That id is the API id. It is not, by itself, a Claude Code or Cursor agent-file id.
 
 ## Claude Code
 
@@ -29,17 +29,6 @@ Sources: [Subagents](https://cursor.com/docs/subagents) and [Models](https://cur
 - The models page lists Gemini 4 Neon by display name and price. It does not print the frontmatter id. The agent file therefore uses `model: inherit` and does not guess a slug.
 
 At run time, if the model picker shows Gemini 4 Neon, pin that picker's id with `[effort=medium]` when the picker uses the bracket form. If the id is absent or blocked, Cursor falls back to the parent model. Choose another available model by review quality and cost, and record which model the task card actually ran.
-
-## Codex
-
-Source: [Subagents](https://developers.openai.com/codex/subagents).
-
-- File: `~/.codex/agents/*.toml`
-- Required keys: `name`, `description`, `developer_instructions`
-- Optional: `model`, `model_reasoning_effort`. Omit both to inherit the parent. Documented effort values include `low`, `medium`, `high`, `xhigh`, `max`, and `ultra`, depending on the model. Examples on that page use `medium` and `high`.
-- Models named on that page are GPT ids (`gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6-luna`). Gemini 4 Neon is not among them.
-
-The Codex agent files omit `model` and `model_reasoning_effort`. If a later Codex catalog lists `gemini-4-neon`, set `model = "gemini-4-neon"` and `model_reasoning_effort = "medium"` only after that catalog says so. Until then, inherit, or pick the available model with the best review quality per cost and set `model_reasoning_effort` to the effort that catalog allows. A custom agent cannot set its own sandbox.
 
 ## Rule when the preferred model is missing
 

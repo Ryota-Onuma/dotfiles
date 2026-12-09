@@ -1,23 +1,26 @@
 #!/usr/bin/env bash
-# Link this repo into $HOME.
+# Link this repo into $HOME and write the owned tool settings.
 #
 # skills/<name>/
-#   ~/.agents/skills/<name>   Cursor and Codex
+#   ~/.agents/skills/<name>   Cursor (Agents Window and Terminal UI)
 #   ~/.claude/skills/<name>   Claude Code
 # skills/onu-review/agents/
-#   ~/.claude/agents/   ~/.cursor/agents/   ~/.codex/agents/
+#   ~/.claude/agents/   ~/.cursor/agents/
 # agents/core/AGENTS.md
 #   ~/.claude/CLAUDE.md
-#   ~/.codex/AGENTS.md
+# agents/claude/settings.json
+#   owned keys merged into ~/.claude/settings.json (never a symlink)
+#   the same deny list merged into ~/.grok/config.toml [permission].deny
 #
-# ~/.cursor/skills, ~/.codex/skills, and ~/.grok/skills are not linked.
-# A tool that already reads ~/.agents/skills would list the same skill twice.
-# Cursor User Rules and Grok Build account rules are not files on disk.
-# Terminal UI global rules live in ~/.grok/, and the docs do not name one
-# file, so this script does not add one.
+# ~/.cursor/skills and ~/.grok/skills are not linked. A tool that already
+# reads ~/.agents/skills would list the same skill twice.
+# Cursor User Rules are not a file. doctor prints the text to paste.
+# ~/.cursor/cli-config.json, hooks, mcp.json, and permissions.json are not
+# written. The current CLI reference puts permissions in ~/.grok/config.toml.
 #
-# A second run leaves a matching symlink unchanged. A real file or directory
-# is moved under ~/.local/share/dotfiles-skill-backups/ before linking.
+# A second run leaves a matching symlink or an already-applied settings file
+# unchanged. A real file or directory is moved under
+# ~/.local/share/dotfiles-skill-backups/ before it is replaced.
 # Parent directories are never replaced.
 #
 # ./scripts/install.sh doctor prints drift and changes nothing.
@@ -26,7 +29,7 @@ set -euo pipefail
 
 usage() {
   printf 'usage: ./scripts/install.sh [doctor]\n' >&2
-  printf 'links skills, onu-review agents, and agents/core/AGENTS.md into $HOME\n' >&2
+  printf 'links skills and agents, writes Claude settings and Terminal UI deny rules\n' >&2
   printf 'doctor prints drift and changes nothing\n' >&2
 }
 
@@ -65,6 +68,7 @@ SKILLS_DIR="$ROOT/skills"
 SKILLS_PHYS=$(cd "$SKILLS_DIR" && pwd -P)
 
 INST_FILE="$ROOT/agents/core/AGENTS.md"
+OWNED="$ROOT/agents/claude/settings.json"
 INST_PHYS=""
 if [[ -f "$INST_FILE" && ! -L "$INST_FILE" ]]; then
   INST_PHYS="$(cd "$(dirname "$INST_FILE")" && pwd -P)/$(basename "$INST_FILE")"
@@ -72,6 +76,10 @@ fi
 if [[ "$mode" == "install" ]]; then
   if [[ -z "$INST_PHYS" ]]; then
     printf 'install: missing %s\n' "$INST_FILE" >&2
+    exit 1
+  fi
+  if [[ ! -f "$OWNED" || -L "$OWNED" ]]; then
+    printf 'install: missing %s\n' "$OWNED" >&2
     exit 1
   fi
   if ! command -v python3 >/dev/null 2>&1; then
@@ -355,6 +363,25 @@ report_stale_files() {
   done
 }
 
+report_codex_link() {
+  local dest=$1 raw
+  [[ -L "$dest" ]] || return 0
+  raw=$(readlink "$dest")
+  if [[ -n "$INST_PHYS" && "$raw" == "$INST_PHYS" ]] || [[ "$raw" == *"/onu-review/agents/codex/"* ]]; then
+    drift "stale $dest"
+  fi
+}
+
+drop_codex_link() {
+  local dest=$1 raw
+  [[ -L "$dest" ]] || return 0
+  raw=$(readlink "$dest")
+  if [[ "$raw" == "$INST_PHYS" || "$raw" == *"/onu-review/agents/codex/"* ]]; then
+    rm "$dest"
+    printf 'removed %s\n' "$dest"
+  fi
+}
+
 check_agent_dir() {
   local src_dir=$1 dest_dir=$2 src base
   [[ -d "$src_dir" ]] || return 0
@@ -363,6 +390,349 @@ check_agent_dir() {
     base=$(basename "$src")
     check_file_link "$dest_dir/$base" "$(file_desired "$src")"
   done
+}
+
+apply_settings() {
+  local output status
+  if ! command -v python3 >/dev/null 2>&1; then
+    if [[ "$mode" == "doctor" ]]; then
+      drift "missing python3"
+      return 0
+    fi
+    printf 'install: python3 is required to write settings\n' >&2
+    exit 1
+  fi
+  set +e
+  output=$(python3 - "$mode" "$OWNED" "$HOME/.claude/settings.json" "$HOME/.grok/config.toml" "$HOME/.local/share/dotfiles-skill-backups" <<'PY'
+import json
+import os
+import sys
+import time
+import tomllib
+from pathlib import Path
+
+mode, owned_path, claude_path, grok_path, backup_root = sys.argv[1:6]
+owned_file = Path(owned_path)
+claude_file = Path(claude_path)
+grok_file = Path(grok_path)
+backup = Path(backup_root)
+
+def emit(line):
+    print(line)
+
+def fail(message):
+    print(message, file=sys.stderr)
+    raise SystemExit(1)
+
+def load_owned():
+    if not owned_file.is_file() or owned_file.is_symlink():
+        if mode == "doctor":
+            emit(f"missing {owned_file}")
+            return None
+        fail(f"install: missing {owned_file}")
+    try:
+        data = json.loads(owned_file.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        fail(f"install: {owned_file} is not valid JSON")
+    if not isinstance(data, dict) or "model" in data:
+        fail(f"install: {owned_file} must be an object and must not set model")
+    effort = data.get("effortLevel")
+    deny = (data.get("permissions") or {}).get("deny") if isinstance(data.get("permissions"), dict) else None
+    if not isinstance(effort, str) or not effort or not isinstance(deny, list) or not deny:
+        fail(f"install: {owned_file} needs effortLevel and permissions.deny")
+    if not all(isinstance(rule, str) and rule for rule in deny):
+        fail(f"install: {owned_file} deny entries must be strings")
+    return data
+
+def claude_problem(path, text, owned):
+    if path.is_symlink():
+        return f"broken {path}" if not path.exists() else f"unmanaged {path}"
+    if path.is_dir() or (path.exists() and not path.is_file()):
+        return f"unmanaged {path}"
+    if not path.is_file():
+        return f"missing {path}"
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return f"broken {path}"
+    if not isinstance(data, dict):
+        return f"broken {path}"
+    perms = data.get("permissions")
+    if perms is not None and not isinstance(perms, dict):
+        return f"broken {path}"
+    deny = perms.get("deny") if isinstance(perms, dict) else None
+    if deny is not None and not isinstance(deny, list):
+        return f"broken {path}"
+    found = []
+    if data.get("effortLevel") != owned["effortLevel"]:
+        found.append(f"settings {path} effortLevel")
+    have = [item for item in (deny or []) if isinstance(item, str)]
+    for rule in owned["permissions"]["deny"]:
+        if rule not in have:
+            found.append(f"settings {path} deny")
+            break
+    return "\n".join(found)
+
+def merge_claude(data, owned):
+    merged = dict(data)
+    merged["effortLevel"] = owned["effortLevel"]
+    perms = dict(merged.get("permissions") or {})
+    deny = list(perms.get("deny") or [])
+    have = {item for item in deny if isinstance(item, str)}
+    for rule in owned["permissions"]["deny"]:
+        if rule not in have:
+            deny.append(rule)
+    perms["deny"] = deny
+    merged["permissions"] = perms
+    return merged
+
+def dump_json(data):
+    return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+
+def read_text(path):
+    try:
+        if path.is_symlink() or path.is_file():
+            return path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    return ""
+
+def backup_path(path, label):
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    dest = backup / f"{stamp}-{os.getpid()}" / label / path.name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    os.rename(path, dest)
+    emit(f"backed up {path} -> {dest}")
+
+def write_text(path, text, label):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp-dotfiles")
+    tmp.write_text(text, encoding="utf-8")
+    replacing = path.is_symlink() or path.exists()
+    try:
+        if replacing:
+            backup_path(path, label)
+        os.replace(tmp, path)
+    except Exception:
+        if tmp.exists():
+            tmp.unlink()
+        raise
+    if tmp.exists():
+        tmp.unlink()
+    emit(("updated " if replacing else "wrote ") + str(path))
+
+def array_end(content):
+    depth = 0
+    in_string = False
+    escape = False
+    quote = ""
+    for index, char in enumerate(content):
+        if in_string:
+            if escape:
+                escape = False
+            elif char == "\\":
+                escape = True
+            elif char == quote:
+                in_string = False
+            continue
+        if char in "\"'":
+            in_string = True
+            quote = char
+            continue
+        if char == "[":
+            depth += 1
+        elif char == "]":
+            depth -= 1
+            if depth == 0:
+                return index
+    return None
+
+def splice_array(content, missing):
+    end = array_end(content)
+    if end is None:
+        return None
+    prefix = content[:end]
+    suffix = content[end:]
+    addition = "".join("  " + json.dumps(rule) + ",\n" for rule in missing)
+    if "\n" in prefix:
+        if not prefix.rstrip().endswith(",") and not prefix.rstrip().endswith("["):
+            stripped = prefix.rstrip()
+            prefix = stripped + "," + prefix[len(stripped):]
+        if not prefix.endswith("\n"):
+            prefix += "\n"
+        return prefix + addition + suffix
+    body = prefix[1:].rstrip()
+    if body and not body.endswith(","):
+        body += ","
+    spacer = " " if body else ""
+    inline = ", ".join(json.dumps(rule) for rule in missing)
+    return "[" + body + spacer + inline + suffix
+
+def deny_block(rules):
+    lines = ["deny = [\n"]
+    for rule in rules:
+        lines.append("  " + json.dumps(rule) + ",\n")
+    lines.append("]\n")
+    return "".join(lines)
+
+def ensure_toml(text, rules):
+    try:
+        data = tomllib.loads(text) if text.strip() else {}
+    except tomllib.TOMLDecodeError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    perm = data.get("permission")
+    if isinstance(perm, dict):
+        deny = perm.get("deny")
+        if deny is not None and not isinstance(deny, list):
+            return None
+        if isinstance(deny, list) and all(rule in {item for item in deny if isinstance(item, str)} for rule in rules):
+            return text
+        missing = [rule for rule in rules if not (isinstance(deny, list) and rule in deny)]
+    else:
+        if perm is not None:
+            return None
+        missing = list(rules)
+    if not text.strip():
+        return "[permission]\n" + deny_block(rules)
+    lines = text.splitlines(keepends=True)
+    header = None
+    for index, line in enumerate(lines):
+        if line.strip() == "[permission]":
+            header = index
+            break
+    if header is None:
+        base = text if text.endswith("\n") else text + "\n"
+        if base.strip() and not base.endswith("\n\n"):
+            base += "\n"
+        return base + "[permission]\n" + deny_block(rules)
+    end = len(lines)
+    for index in range(header + 1, len(lines)):
+        stripped = lines[index].strip()
+        if stripped.startswith("[") and stripped.endswith("]") and not stripped.startswith("[["):
+            end = index
+            break
+    deny_at = None
+    for index in range(header + 1, end):
+        if lines[index].lstrip().startswith("deny") and "=" in lines[index]:
+            deny_at = index
+            break
+    if deny_at is None:
+        lines.insert(header + 1, deny_block(missing))
+        return "".join(lines)
+    if "[" not in lines[deny_at]:
+        return None
+    acc = lines[deny_at][lines[deny_at].find("["):]
+    last = deny_at
+    while array_end(acc) is None:
+        last += 1
+        if last >= len(lines):
+            return None
+        acc += lines[last]
+    head = lines[deny_at][: lines[deny_at].find("[")]
+    updated = splice_array(acc, missing)
+    if updated is None:
+        return None
+    lines[deny_at:last + 1] = [head + updated]
+    return "".join(lines)
+
+def grok_problem(path, owned):
+    rules = owned["permissions"]["deny"]
+    if path.is_symlink():
+        return f"broken {path}" if not path.exists() else f"unmanaged {path}"
+    if path.is_dir() or (path.exists() and not path.is_file()):
+        return f"unmanaged {path}"
+    if not path.is_file():
+        return f"missing {path}"
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (tomllib.TOMLDecodeError, OSError):
+        return f"broken {path}"
+    perm = data.get("permission") if isinstance(data, dict) else None
+    if perm is not None and not isinstance(perm, dict):
+        return f"broken {path}"
+    deny = perm.get("deny") if isinstance(perm, dict) else None
+    if deny is not None and not isinstance(deny, list):
+        return f"broken {path}"
+    have = [item for item in (deny or []) if isinstance(item, str)]
+    for rule in rules:
+        if rule not in have:
+            return f"settings {path} deny"
+    return ""
+
+owned = load_owned()
+if mode == "doctor":
+    if owned is not None:
+        problem = claude_problem(claude_file, read_text(claude_file) if claude_file.exists() or claude_file.is_symlink() else "", owned)
+        if problem:
+            emit(problem)
+        problem = grok_problem(grok_file, owned)
+        if problem:
+            emit(problem)
+    raise SystemExit(0)
+
+if owned is None:
+    fail(f"install: missing {owned_file}")
+
+claude_text = read_text(claude_file) if claude_file.exists() or claude_file.is_symlink() else ""
+problem = claude_problem(claude_file, claude_text, owned) if claude_file.exists() or claude_file.is_symlink() else ""
+if problem.startswith("broken") and claude_file.is_file() and not claude_file.is_symlink():
+    fail(f"install: {claude_file} is not usable JSON; leaving it untouched")
+if problem == "" and claude_file.is_file() and not claude_file.is_symlink():
+    emit(f"unchanged {claude_file}")
+else:
+    if claude_text.strip():
+        try:
+            current = json.loads(claude_text)
+        except json.JSONDecodeError:
+            fail(f"install: {claude_file} is not usable JSON; leaving it untouched")
+        if not isinstance(current, dict):
+            fail(f"install: {claude_file} is not a JSON object; leaving it untouched")
+    else:
+        current = {}
+    write_text(claude_file, dump_json(merge_claude(current, owned)), "claude-settings")
+
+grok_text = read_text(grok_file) if grok_file.exists() or grok_file.is_symlink() else ""
+problem = grok_problem(grok_file, owned) if grok_file.exists() or grok_file.is_symlink() else ""
+if problem.startswith("broken") and grok_file.is_file() and not grok_file.is_symlink():
+    fail(f"install: {grok_file} is not usable TOML; leaving it untouched")
+if problem == "" and grok_file.is_file() and not grok_file.is_symlink():
+    emit(f"unchanged {grok_file}")
+else:
+    updated = ensure_toml(grok_text, owned["permissions"]["deny"])
+    if updated is None:
+        fail(f"install: cannot merge deny rules into {grok_file}; leaving it untouched")
+    try:
+        parsed = tomllib.loads(updated)
+    except tomllib.TOMLDecodeError:
+        fail(f"install: merged {grok_file} is not valid TOML; leaving it untouched")
+    have = ((parsed.get("permission") or {}).get("deny") or []) if isinstance(parsed.get("permission"), dict) else []
+    for rule in owned["permissions"]["deny"]:
+        if rule not in have:
+            fail(f"install: merged {grok_file} is missing a deny rule; leaving it untouched")
+    if updated == grok_text and grok_file.is_file() and not grok_file.is_symlink():
+        emit(f"unchanged {grok_file}")
+    else:
+        write_text(grok_file, updated if updated.endswith("\n") else updated + "\n", "grok-config")
+PY
+  )
+  status=$?
+  set -e
+  if [[ "$status" -ne 0 ]]; then
+    if [[ -n "$output" ]]; then
+      printf '%s\n' "$output" >&2
+    fi
+    exit "$status"
+  fi
+  if [[ "$mode" == "doctor" ]]; then
+    while IFS= read -r line; do
+      [[ -n "$line" ]] || continue
+      drift "$line"
+    done <<< "$output"
+  elif [[ -n "$output" ]]; then
+    printf '%s\n' "$output"
+  fi
 }
 
 claude_rule_clash() {
@@ -387,7 +757,7 @@ claude_rule_clash() {
 }
 
 run_doctor() {
-  local name override grok_name grok_names=()
+  local name grok_name grok_names=()
   problems=0
   printf 'doctor: home=%s\n' "$HOME"
   if [[ -z "$INST_PHYS" ]]; then
@@ -404,31 +774,26 @@ run_doctor() {
   if [[ -d "$SKILLS_PHYS/onu-review/agents" ]]; then
     check_agent_dir "$SKILLS_PHYS/onu-review/agents/claude" "$HOME/.claude/agents"
     check_agent_dir "$SKILLS_PHYS/onu-review/agents/cursor" "$HOME/.cursor/agents"
-    check_agent_dir "$SKILLS_PHYS/onu-review/agents/codex" "$HOME/.codex/agents"
     report_stale_files "$HOME/.claude/agents" "$(cd "$SKILLS_PHYS/onu-review/agents/claude" && pwd -P)"
     report_stale_files "$HOME/.cursor/agents" "$(cd "$SKILLS_PHYS/onu-review/agents/cursor" && pwd -P)"
-    report_stale_files "$HOME/.codex/agents" "$(cd "$SKILLS_PHYS/onu-review/agents/codex" && pwd -P)"
   fi
   if [[ -n "$INST_PHYS" ]]; then
     check_file_link "$HOME/.claude/CLAUDE.md" "$INST_PHYS"
-    check_file_link "$HOME/.codex/AGENTS.md" "$INST_PHYS"
   else
     if [[ -e "$HOME/.claude/CLAUDE.md" || -L "$HOME/.claude/CLAUDE.md" ]]; then
       drift "unmanaged $HOME/.claude/CLAUDE.md"
     else
       drift "missing $HOME/.claude/CLAUDE.md"
     fi
-    if [[ -e "$HOME/.codex/AGENTS.md" || -L "$HOME/.codex/AGENTS.md" ]]; then
-      drift "unmanaged $HOME/.codex/AGENTS.md"
-    else
-      drift "missing $HOME/.codex/AGENTS.md"
-    fi
+  fi
+  report_codex_link "$HOME/.codex/AGENTS.md"
+  if [[ -d "$HOME/.codex/agents" ]]; then
+    for link in "$HOME/.codex/agents"/*; do
+      report_codex_link "$link"
+    done
   fi
   claude_rule_clash
-  override="$HOME/.codex/AGENTS.override.md"
-  if [[ -f "$override" && -s "$override" ]]; then
-    drift "shadow $override hides $HOME/.codex/AGENTS.md"
-  fi
+  apply_settings
   for grok_name in AGENTS.md Agents.md AGENT.md CLAUDE.md Claude.md CLAUDE.local.md; do
     if [[ -e "$HOME/.grok/$grok_name" || -L "$HOME/.grok/$grok_name" ]]; then
       grok_names+=("$grok_name")
@@ -437,13 +802,23 @@ run_doctor() {
   if [[ ${#grok_names[@]} -ge 2 ]]; then
     drift "double-load grok ${grok_names[*]}"
   fi
-  note "cursor: paste User Rules in Customize. Cursor does not read ~/.claude/CLAUDE.md or a global file under ~/.agents."
-  note "grok: Agents Window and hosted Cloud Agents use account User Rules and project AGENTS.md. Terminal UI global rules are in ~/.grok/ and the docs do not name one file."
-  if [[ -n "${CODEX_HOME:-}" && "$CODEX_HOME" != "$HOME/.codex" ]]; then
-    note "codex: CODEX_HOME is set. This install links ~/.codex/AGENTS.md."
+  note "cursor: paste User Rules in Customize → Rules. Cursor does not read ~/.claude/CLAUDE.md or a global file under ~/.agents. https://cursor.com/docs/context/rules"
+  if [[ -n "$INST_PHYS" ]]; then
+    note "cursor: source=$INST_PHYS"
+    printf '%s\n' '----- User Rules -----'
+    cat "$INST_PHYS"
+    printf '%s\n' '----- end User Rules -----'
   fi
+  note "cursor: ~/.cursor/permissions.json is an allowlist and is not written. https://cursor.com/docs/reference/permissions"
+  note "cursor: CLI permissions are [permission].deny in ~/.grok/config.toml. The CLI reference does not document ~/.cursor/cli-config.json. https://cursor.com/docs/cli/reference/permissions"
+  note "cursor: no hook and no ~/.cursor/mcp.json. Terminal UI subagents are ~/.grok/agents/ and are not linked. https://cursor.com/docs/hooks"
+  note "claude: effortLevel in ~/.claude/settings.json is ignored for Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2, and newer models. Run /effort high once for the model you use. https://code.claude.com/docs/en/model-config"
+  note "grok: Agents Window and hosted Cloud Agents use account User Rules and project AGENTS.md. https://cursor.com/docs/context/rules"
   if [[ -n "${CLAUDE_CONFIG_DIR:-}" && "$CLAUDE_CONFIG_DIR" != "$HOME/.claude" ]]; then
-    note "claude: CLAUDE_CONFIG_DIR is set. This install links ~/.claude/CLAUDE.md."
+    note "claude: CLAUDE_CONFIG_DIR is set. This install writes ~/.claude/."
+  fi
+  if [[ -n "${GROK_HOME:-}" && "$GROK_HOME" != "$HOME/.grok" ]]; then
+    note "grok: GROK_HOME is set. This install writes ~/.grok/config.toml."
   fi
   printf 'doctor: problems=%s\n' "$problems"
   if [[ "$problems" -ne 0 ]]; then
@@ -478,7 +853,6 @@ prune_stale "$CLAUDE_DIR"
 AGENT_ROOT="$SKILLS_PHYS/onu-review/agents"
 CLAUDE_AGENTS="$HOME/.claude/agents"
 CURSOR_AGENTS="$HOME/.cursor/agents"
-CODEX_AGENTS="$HOME/.codex/agents"
 agent_pairs=()
 
 link_agent_dir() {
@@ -500,7 +874,6 @@ link_agent_dir() {
 if [[ -d "$AGENT_ROOT" ]]; then
   link_agent_dir "$AGENT_ROOT/claude" "$CLAUDE_AGENTS" "claude-agent" "claude-agent"
   link_agent_dir "$AGENT_ROOT/cursor" "$CURSOR_AGENTS" "cursor-agent" "cursor-agent"
-  link_agent_dir "$AGENT_ROOT/codex" "$CODEX_AGENTS" "codex-agent" "codex-agent"
 fi
 
 prune_files() {
@@ -522,11 +895,16 @@ prune_files() {
 if [[ -d "$AGENT_ROOT" ]]; then
   prune_files "$CLAUDE_AGENTS" "$(cd "$AGENT_ROOT/claude" && pwd -P)"
   prune_files "$CURSOR_AGENTS" "$(cd "$AGENT_ROOT/cursor" && pwd -P)"
-  prune_files "$CODEX_AGENTS" "$(cd "$AGENT_ROOT/codex" && pwd -P)"
 fi
 
 link_leaf "$HOME/.claude/CLAUDE.md" "$INST_PHYS" "claude-md"
-link_leaf "$HOME/.codex/AGENTS.md" "$INST_PHYS" "codex-md"
+drop_codex_link "$HOME/.codex/AGENTS.md"
+if [[ -d "$HOME/.codex/agents" ]]; then
+  for link in "$HOME/.codex/agents"/*; do
+    drop_codex_link "$link"
+  done
+fi
+apply_settings
 
 show_path() {
   local tool=$1
@@ -569,7 +947,6 @@ if [[ ${#names[@]} -gt 0 ]]; then
   for name in "${names[@]}"; do
     show_path "cursor" "$AGENTS_DIR/$name"
     show_path "claude" "$CLAUDE_DIR/$name"
-    show_path "codex" "$AGENTS_DIR/$name"
   done
 fi
 if [[ ${#agent_pairs[@]} -gt 0 ]]; then
@@ -582,4 +959,13 @@ if [[ ${#agent_pairs[@]} -gt 0 ]]; then
   done
 fi
 show_file "claude-md" "$HOME/.claude/CLAUDE.md" "$INST_PHYS"
-show_file "codex-md" "$HOME/.codex/AGENTS.md" "$INST_PHYS"
+if [[ ! -f "$HOME/.claude/settings.json" || -L "$HOME/.claude/settings.json" ]]; then
+  printf 'install: missing %s\n' "$HOME/.claude/settings.json" >&2
+  exit 1
+fi
+if [[ ! -f "$HOME/.grok/config.toml" || -L "$HOME/.grok/config.toml" ]]; then
+  printf 'install: missing %s\n' "$HOME/.grok/config.toml" >&2
+  exit 1
+fi
+printf 'claude-settings %s\n' "$HOME/.claude/settings.json"
+printf 'grok-permission %s\n' "$HOME/.grok/config.toml"
