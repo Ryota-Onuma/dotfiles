@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -18,6 +19,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--review-id", required=True)
     parser.add_argument("--delta", action="store_true")
     args = parser.parse_args(argv)
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}", args.review_id):
+        print("rounds: review-id must be one path segment", file=sys.stderr)
+        return 2
     root = args.store or store_for(args.repo)
     path = root / "rounds" / f"{args.review_id}.json"
     state = {"round": 0}

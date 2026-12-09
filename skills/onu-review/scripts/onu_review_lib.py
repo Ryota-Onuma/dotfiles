@@ -60,8 +60,12 @@ def repo_id(repo: Path | None) -> str:
     return hashlib.sha256(material.encode()).hexdigest()[:16]
 
 
+def store_dir(repo: Path | None) -> Path:
+    return store_root() / repo_id(repo)
+
+
 def store_for(repo: Path | None) -> Path:
-    path = store_root() / repo_id(repo)
+    path = store_dir(repo)
     path.mkdir(parents=True, exist_ok=True)
     return path
 

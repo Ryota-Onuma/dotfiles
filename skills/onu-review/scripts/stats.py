@@ -9,7 +9,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from onu_review_lib import read_jsonl, store_for
+from onu_review_lib import read_jsonl, store_dir
 
 # Verified Google list prices for gemini-4-neon, USD per million tokens.
 # Used only when a log row splits input and output. Other models stay unknown.
@@ -38,7 +38,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--repo", type=Path)
     parser.add_argument("--store", type=Path)
     args = parser.parse_args(argv)
-    root = args.store or store_for(args.repo)
+    root = args.store or store_dir(args.repo)
     learnings = read_jsonl(root / "learnings.jsonl") if root.is_dir() else []
     labeled = [row for row in learnings if row.get("verdict")]
     fixed = sum(1 for row in labeled if row["verdict"] == "fixed")

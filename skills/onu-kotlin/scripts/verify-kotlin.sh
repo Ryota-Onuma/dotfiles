@@ -27,6 +27,50 @@ def step(tool: str, result: str, reason: str = "", summary: str = "") -> dict:
     return item
 
 
+def without_comments(text: str) -> str:
+    out: list[str] = []
+    index = 0
+    size = len(text)
+    while index < size:
+        if text.startswith("/*", index):
+            end = text.find("*/", index + 2)
+            if end == -1:
+                break
+            index = end + 2
+            continue
+        if text.startswith("//", index):
+            end = text.find("\n", index)
+            index = size if end == -1 else end
+            continue
+        if text.startswith('"""', index) or text.startswith("'''", index):
+            quote = text[index:index + 3]
+            end = text.find(quote, index + 3)
+            if end == -1:
+                out.append(text[index:])
+                break
+            out.append(text[index:end + 3])
+            index = end + 3
+            continue
+        char = text[index]
+        if char in "\"'":
+            out.append(char)
+            index += 1
+            while index < size:
+                if text[index] == "\\":
+                    out.append(text[index:index + 2])
+                    index += 2
+                    continue
+                out.append(text[index])
+                if text[index] == char:
+                    index += 1
+                    break
+                index += 1
+            continue
+        out.append(char)
+        index += 1
+    return "".join(out)
+
+
 def gradle_text(repo: Path) -> str:
     parts: list[str] = []
     for name in (
@@ -44,7 +88,7 @@ def gradle_text(repo: Path) -> str:
         for path in catalog.glob("*"):
             if path.is_file() and path.suffix in {".toml", ".gradle", ".kts"} and path.stat().st_size <= 1_000_000:
                 parts.append(path.read_text(encoding="utf-8", errors="replace"))
-    return "\n".join(parts).lower()
+    return without_comments("\n".join(parts)).lower()
 
 
 def execute(cmd: list[str], repo: Path) -> tuple[int, str]:

@@ -32,8 +32,8 @@ One JSON object per line:
 `scripts/learnings.py tick` maintains `rules.json` and appends every change to `activation-log.jsonl`.
 
 - A pattern seen 3 or more times becomes a candidate.
-- A detection candidate (mostly `fixed`) is activated only when the seed eval shows no regression.
-- A suppression candidate (mostly `wrong`, `intentional`, or `not_matter`) stays inactive unless `human-signals.jsonl` has a matching pattern from `pr-comment`, `reaction`, or `label`. The agent's own verdict is not enough.
+- A detection candidate (mostly `fixed`) is activated once the pattern has been seen 3 times. The seed check does not apply to it.
+- A suppression candidate (mostly `wrong`, `intentional`, or `not_matter`) stays inactive unless `human-signals.jsonl` has a matching pattern from `pr-comment`, `reaction`, or `label`. The agent's own verdict is not enough. `tick` also leaves it inactive when the pattern is a substring of a seeded Important finding's pattern or scenario. That check does not run a model.
 - `security`, `data-loss`, `validation`, and `leak` are never suppressible.
 - Active rules expire 90 days after `last_confirmed`.
 - At most 40 rules stay active. Similar rules (token overlap at least 0.8) merge.

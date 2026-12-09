@@ -194,25 +194,42 @@ def planned_commands(repo: Path | None) -> list[str]:
     if makefile.is_file():
         text = makefile.read_text(encoding="utf-8", errors="replace")
         for name in ("lint", "typecheck", "test"):
-            if f"{name}:" in text:
+            if re.search(rf"(?m)^[ \t]*{re.escape(name)}[ \t]*:(?![=:])", text):
                 commands.append(f"make {name}")
     if (repo / "go.mod").is_file():
         commands.append("go test ./...")
     return commands
 
 
+def command_timeout(command: str) -> int | None:
+    # verify-*.sh already stops each step at 120s, and a project can have several.
+    if "verify-ts.sh" in command or "verify-kotlin.sh" in command:
+        return None
+    return 120
+
+
 def run_commands(commands: list[str], repo: Path) -> list[dict]:
     results = []
     for command in commands:
-        completed = subprocess.run(
-            command,
-            cwd=repo,
-            shell=True,
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
+        try:
+            completed = subprocess.run(
+                command,
+                cwd=repo,
+                shell=True,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=command_timeout(command),
+            )
+        except subprocess.TimeoutExpired as exc:
+            stdout = exc.stdout or ""
+            stderr = exc.stderr or ""
+            if isinstance(stdout, bytes):
+                stdout = stdout.decode("utf-8", "replace")
+            if isinstance(stderr, bytes):
+                stderr = stderr.decode("utf-8", "replace")
+            results.append({"command": command, "exit": 124, "tail": (stdout + stderr + "\ntimeout")[-500:]})
+            continue
         results.append(
             {
                 "command": command,

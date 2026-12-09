@@ -10,7 +10,7 @@
 #   ~/.claude/CLAUDE.md
 # agents/claude/settings.json
 #   owned keys merged into ~/.claude/settings.json (never a symlink)
-#   the same deny list merged into ~/.grok/config.toml [permission].deny
+#   the same denies translated into ~/.grok/config.toml [permission].rules
 #
 # ~/.cursor/skills and ~/.grok/skills are not linked. A tool that already
 # reads ~/.agents/skills would list the same skill twice.
@@ -363,20 +363,54 @@ report_stale_files() {
   done
 }
 
-report_codex_link() {
-  local dest=$1 raw
-  [[ -L "$dest" ]] || return 0
+lexical_abs() {
+  local input=$1 part
+  local -a raw parts=()
+  IFS=/ read -r -a raw <<< "${input#/}"
+  for part in "${raw[@]}"; do
+    if [[ -z "$part" || "$part" == "." ]]; then
+      continue
+    fi
+    if [[ "$part" == ".." ]]; then
+      if ((${#parts[@]})); then
+        unset 'parts[-1]'
+      fi
+      continue
+    fi
+    parts+=("$part")
+  done
+  local joined="" item
+  for item in "${parts[@]}"; do
+    joined+="/$item"
+  done
+  printf '%s\n' "${joined:-/}"
+}
+
+codex_link_owned() {
+  local dest=$1 raw target root
+  [[ -L "$dest" ]] || return 1
   raw=$(readlink "$dest")
-  if [[ -n "$INST_PHYS" && "$raw" == "$INST_PHYS" ]] || [[ "$raw" == *"/onu-review/agents/codex/"* ]]; then
+  if [[ "$raw" != /* ]]; then
+    raw="$(dirname "$dest")/$raw"
+  fi
+  target=$(lexical_abs "$raw")
+  if [[ -n "$INST_PHYS" && "$target" == "$INST_PHYS" ]]; then
+    return 0
+  fi
+  root="$SKILLS_PHYS/onu-review/agents/codex"
+  [[ "$target" == "$root" || "$target" == "$root"/* ]]
+}
+
+report_codex_link() {
+  local dest=$1
+  if codex_link_owned "$dest"; then
     drift "stale $dest"
   fi
 }
 
 drop_codex_link() {
-  local dest=$1 raw
-  [[ -L "$dest" ]] || return 0
-  raw=$(readlink "$dest")
-  if [[ "$raw" == "$INST_PHYS" || "$raw" == *"/onu-review/agents/codex/"* ]]; then
+  local dest=$1
+  if codex_link_owned "$dest"; then
     rm "$dest"
     printf 'removed %s\n' "$dest"
   fi
@@ -521,23 +555,98 @@ def write_text(path, text, label):
         tmp.unlink()
     emit(("updated " if replacing else "wrote ") + str(path))
 
-def array_end(content):
-    depth = 0
-    in_string = False
-    escape = False
-    quote = ""
-    for index, char in enumerate(content):
-        if in_string:
-            if escape:
-                escape = False
-            elif char == "\\":
-                escape = True
-            elif char == quote:
-                in_string = False
+def terminal_rules(owned):
+    translated = []
+    for raw in owned["permissions"]["deny"]:
+        if raw.startswith("Bash(") and raw.endswith(")") and len(raw) > 6:
+            translated.append({"action": "deny", "tool": "bash", "pattern": raw[5:-1]})
+        elif raw.startswith("Read(") and raw.endswith(")") and len(raw) > 6:
+            translated.append({"action": "deny", "tool": "read", "pattern": raw[5:-1]})
+        else:
+            fail(f"install: {owned_file} deny entry is not Bash(...) or Read(...)")
+    return translated
+
+def rule_in(existing, rule):
+    for item in existing:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("action") or "").lower() != rule["action"]:
+            continue
+        if str(item.get("tool") or "").lower() != rule["tool"]:
+            continue
+        if item.get("pattern") == rule["pattern"]:
+            return True
+    return False
+
+def code_only(line):
+    out = []
+    index = 0
+    size = len(line)
+    while index < size:
+        char = line[index]
+        if char == "#":
+            newline = line.find("\n", index)
+            if newline == -1:
+                break
+            out.append("\n")
+            index = newline + 1
             continue
         if char in "\"'":
-            in_string = True
-            quote = char
+            if line.startswith(char * 3, index):
+                end = line.find(char * 3, index + 3)
+                if end == -1:
+                    out.append(line[index:])
+                    break
+                out.append(line[index:end + 3])
+                index = end + 3
+                continue
+            out.append(char)
+            index += 1
+            while index < size:
+                if char == '"' and line[index] == "\\":
+                    out.append(line[index:index + 2])
+                    index += 2
+                    continue
+                out.append(line[index])
+                if line[index] == char:
+                    index += 1
+                    break
+                index += 1
+            continue
+        out.append(char)
+        index += 1
+    return "".join(out).strip()
+
+def array_end(content):
+    depth = 0
+    index = 0
+    size = len(content)
+    while index < size:
+        char = content[index]
+        if char == "#":
+            newline = content.find("\n", index)
+            index = size if newline == -1 else newline + 1
+            continue
+        if char in "\"'":
+            if content.startswith(char * 3, index):
+                end = content.find(char * 3, index + 3)
+                if end == -1:
+                    return None
+                index = end + 3
+                continue
+            index += 1
+            closed = False
+            while index < size:
+                if char == '"' and content[index] == "\\":
+                    index += 2
+                    continue
+                if content[index] == char:
+                    index += 1
+                    closed = True
+                    break
+                index += 1
+            if not closed:
+                return None
             continue
         if char == "[":
             depth += 1
@@ -545,7 +654,19 @@ def array_end(content):
             depth -= 1
             if depth == 0:
                 return index
+        index += 1
     return None
+
+def rule_literal(rule):
+    return (
+        "{ action = "
+        + json.dumps(rule["action"])
+        + ", tool = "
+        + json.dumps(rule["tool"])
+        + ", pattern = "
+        + json.dumps(rule["pattern"])
+        + " }"
+    )
 
 def splice_array(content, missing):
     end = array_end(content)
@@ -553,9 +674,10 @@ def splice_array(content, missing):
         return None
     prefix = content[:end]
     suffix = content[end:]
-    addition = "".join("  " + json.dumps(rule) + ",\n" for rule in missing)
+    addition = "".join("  " + rule_literal(rule) + ",\n" for rule in missing)
     if "\n" in prefix:
-        if not prefix.rstrip().endswith(",") and not prefix.rstrip().endswith("["):
+        code = code_only(prefix).rstrip()
+        if code and not code.endswith(",") and not code.endswith("["):
             stripped = prefix.rstrip()
             prefix = stripped + "," + prefix[len(stripped):]
         if not prefix.endswith("\n"):
@@ -565,17 +687,63 @@ def splice_array(content, missing):
     if body and not body.endswith(","):
         body += ","
     spacer = " " if body else ""
-    inline = ", ".join(json.dumps(rule) for rule in missing)
+    inline = ", ".join(rule_literal(rule) for rule in missing)
     return "[" + body + spacer + inline + suffix
 
-def deny_block(rules):
-    lines = ["deny = [\n"]
+def rules_tables(rules):
+    chunks = []
     for rule in rules:
-        lines.append("  " + json.dumps(rule) + ",\n")
-    lines.append("]\n")
-    return "".join(lines)
+        chunks.append(
+            "[[permission.rules]]\n"
+            + "action = "
+            + json.dumps(rule["action"])
+            + "\n"
+            + "tool = "
+            + json.dumps(rule["tool"])
+            + "\n"
+            + "pattern = "
+            + json.dumps(rule["pattern"])
+            + "\n"
+        )
+    return "\n".join(chunks)
 
-def ensure_toml(text, rules):
+def permission_span(lines):
+    header = None
+    for index, line in enumerate(lines):
+        if code_only(line) == "[permission]":
+            header = index
+            break
+    if header is None:
+        return None
+    end = len(lines)
+    for index in range(header + 1, len(lines)):
+        code = code_only(lines[index])
+        if code.startswith("[") and code.endswith("]") and not code.startswith("[["):
+            end = index
+            break
+    return header, end
+
+def find_rules_array(lines, start, end):
+    for index in range(start, end):
+        code = code_only(lines[index])
+        if not code.startswith("rules") or "=" not in code:
+            continue
+        if code.split("=", 1)[0].strip() != "rules":
+            continue
+        blob = lines[index]
+        last = index
+        bracket = blob.find("[")
+        while bracket == -1 or array_end(blob[bracket:]) is None:
+            last += 1
+            if last >= end:
+                return None
+            blob += lines[last]
+            if bracket == -1:
+                bracket = blob.find("[")
+        return index, last, blob, bracket
+    return None
+
+def ensure_toml(text, needed):
     try:
         data = tomllib.loads(text) if text.strip() else {}
     except tomllib.TOMLDecodeError:
@@ -583,62 +751,40 @@ def ensure_toml(text, rules):
     if not isinstance(data, dict):
         return None
     perm = data.get("permission")
-    if isinstance(perm, dict):
-        deny = perm.get("deny")
-        if deny is not None and not isinstance(deny, list):
+    if perm is None:
+        existing = []
+    elif isinstance(perm, dict):
+        existing = perm.get("rules")
+        if existing is None:
+            existing = []
+        elif not isinstance(existing, list):
             return None
-        if isinstance(deny, list) and all(rule in {item for item in deny if isinstance(item, str)} for rule in rules):
-            return text
-        missing = [rule for rule in rules if not (isinstance(deny, list) and rule in deny)]
     else:
-        if perm is not None:
-            return None
-        missing = list(rules)
+        return None
+    missing = [rule for rule in needed if not rule_in(existing, rule)]
+    if not missing:
+        return text
     if not text.strip():
-        return "[permission]\n" + deny_block(rules)
+        return rules_tables(missing) + "\n"
     lines = text.splitlines(keepends=True)
-    header = None
-    for index, line in enumerate(lines):
-        if line.strip() == "[permission]":
-            header = index
-            break
-    if header is None:
-        base = text if text.endswith("\n") else text + "\n"
-        if base.strip() and not base.endswith("\n\n"):
-            base += "\n"
-        return base + "[permission]\n" + deny_block(rules)
-    end = len(lines)
-    for index in range(header + 1, len(lines)):
-        stripped = lines[index].strip()
-        if stripped.startswith("[") and stripped.endswith("]") and not stripped.startswith("[["):
-            end = index
-            break
-    deny_at = None
-    for index in range(header + 1, end):
-        if lines[index].lstrip().startswith("deny") and "=" in lines[index]:
-            deny_at = index
-            break
-    if deny_at is None:
-        lines.insert(header + 1, deny_block(missing))
-        return "".join(lines)
-    if "[" not in lines[deny_at]:
-        return None
-    acc = lines[deny_at][lines[deny_at].find("["):]
-    last = deny_at
-    while array_end(acc) is None:
-        last += 1
-        if last >= len(lines):
-            return None
-        acc += lines[last]
-    head = lines[deny_at][: lines[deny_at].find("[")]
-    updated = splice_array(acc, missing)
-    if updated is None:
-        return None
-    lines[deny_at:last + 1] = [head + updated]
-    return "".join(lines)
+    span = permission_span(lines)
+    if span is not None:
+        header, end = span
+        found = find_rules_array(lines, header + 1, end)
+        if found is not None:
+            index, last, blob, bracket = found
+            updated = splice_array(blob[bracket:], missing)
+            if updated is None:
+                return None
+            lines[index:last + 1] = [blob[:bracket] + updated]
+            return "".join(lines)
+    base = text if text.endswith("\n") else text + "\n"
+    if base.strip() and not base.endswith("\n\n"):
+        base += "\n"
+    return base + rules_tables(missing) + "\n"
 
 def grok_problem(path, owned):
-    rules = owned["permissions"]["deny"]
+    needed = terminal_rules(owned)
     if path.is_symlink():
         return f"broken {path}" if not path.exists() else f"unmanaged {path}"
     if path.is_dir() or (path.exists() and not path.is_file()):
@@ -652,13 +798,12 @@ def grok_problem(path, owned):
     perm = data.get("permission") if isinstance(data, dict) else None
     if perm is not None and not isinstance(perm, dict):
         return f"broken {path}"
-    deny = perm.get("deny") if isinstance(perm, dict) else None
-    if deny is not None and not isinstance(deny, list):
+    rules = perm.get("rules") if isinstance(perm, dict) else None
+    if rules is not None and not isinstance(rules, list):
         return f"broken {path}"
-    have = [item for item in (deny or []) if isinstance(item, str)]
-    for rule in rules:
-        if rule not in have:
-            return f"settings {path} deny"
+    for rule in needed:
+        if not rule_in(rules or [], rule):
+            return f"settings {path} rules"
     return ""
 
 owned = load_owned()
@@ -700,16 +845,20 @@ if problem.startswith("broken") and grok_file.is_file() and not grok_file.is_sym
 if problem == "" and grok_file.is_file() and not grok_file.is_symlink():
     emit(f"unchanged {grok_file}")
 else:
-    updated = ensure_toml(grok_text, owned["permissions"]["deny"])
+    needed = terminal_rules(owned)
+    updated = ensure_toml(grok_text, needed)
     if updated is None:
-        fail(f"install: cannot merge deny rules into {grok_file}; leaving it untouched")
+        fail(f"install: cannot merge permission rules into {grok_file}; leaving it untouched")
     try:
         parsed = tomllib.loads(updated)
     except tomllib.TOMLDecodeError:
         fail(f"install: merged {grok_file} is not valid TOML; leaving it untouched")
-    have = ((parsed.get("permission") or {}).get("deny") or []) if isinstance(parsed.get("permission"), dict) else []
-    for rule in owned["permissions"]["deny"]:
-        if rule not in have:
+    perm = parsed.get("permission") if isinstance(parsed, dict) else None
+    have = perm.get("rules") if isinstance(perm, dict) else None
+    if not isinstance(have, list):
+        fail(f"install: merged {grok_file} is missing a deny rule; leaving it untouched")
+    for rule in needed:
+        if not rule_in(have, rule):
             fail(f"install: merged {grok_file} is missing a deny rule; leaving it untouched")
     if updated == grok_text and grok_file.is_file() and not grok_file.is_symlink():
         emit(f"unchanged {grok_file}")
@@ -810,7 +959,7 @@ run_doctor() {
     printf '%s\n' '----- end User Rules -----'
   fi
   note "cursor: ~/.cursor/permissions.json is an allowlist and is not written. https://cursor.com/docs/reference/permissions"
-  note "cursor: CLI permissions are [permission].deny in ~/.grok/config.toml. The CLI reference does not document ~/.cursor/cli-config.json. https://cursor.com/docs/cli/reference/permissions"
+  note "cursor: CLI permissions are [permission].rules in ~/.grok/config.toml. The CLI reference does not document ~/.cursor/cli-config.json. https://cursor.com/docs/cli/reference/permissions"
   note "cursor: no hook and no ~/.cursor/mcp.json. Terminal UI subagents are ~/.grok/agents/ and are not linked. https://cursor.com/docs/hooks"
   note "claude: effortLevel in ~/.claude/settings.json is ignored for Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2, and newer models. Run /effort high once for the model you use. https://code.claude.com/docs/en/model-config"
   note "grok: Agents Window and hosted Cloud Agents use account User Rules and project AGENTS.md. https://cursor.com/docs/context/rules"
