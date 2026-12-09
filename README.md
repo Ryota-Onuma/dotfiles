@@ -97,7 +97,7 @@ cd dotfiles
 | `~/.cursor/agents/` | リンクする。エディタのサブエージェント |
 | `~/.claude/CLAUDE.md` | リンクする。Claude Code の個人の指示 |
 | `~/.claude/settings.json` | 上の所有キーをマージする |
-| `~/.grok/config.toml` | 同じ拒否ルールを `[permission].deny` に足す。Terminal UI の権限ファイル |
+| `~/.grok/config.toml` | 同じ拒否を `[permission].rules` に足す。`action`、`tool`、`pattern`。Terminal UI の権限ファイル |
 
 書かないもの:
 
@@ -110,7 +110,7 @@ User Rules は Customize → Rules に手で貼る。正本は `agents/core/AGEN
 
 Grok Build の Agents Window とホストされた Cloud Agents は、アカウントの User Rules とリポジトリの `AGENTS.md` を読む。ホームのグローバル `AGENTS.md` は読まない。Terminal UI のグローバル規則のファイル名はドキュメントが一つに決めていないので、ここからは足さない。同じツールが二つのパスから同じ文を読まない。
 
-`~/.grok/config.toml` に他の設定があるときは、`[permission].deny` だけを足す。2回目は、拒否ルールが既にあれば書き換えない。`GROK_HOME` が `$HOME/.grok` 以外のときは、書いたファイルは読まれない。
+`~/.grok/config.toml` に他の設定があるときは、足りない `[permission].rules` だけを足す。各要素は `action = "deny"` で、`tool` は `bash` か `read`、`pattern` は Claude のルールから括弧の中を取り出したコマンドかパスである。`Bash(...)` という文字列の配列は書かない。Terminal UI はその形を読まない。2回目は、ルールが既にあれば書き換えない。パターンはコマンド文字列の照合で、サンドボックスではない。`GROK_HOME` が `$HOME/.grok` 以外のときは、書いたファイルは読まれない。
 
 `~/.codex/AGENTS.md` や `~/.codex/agents/` がこのリポジトリへのシンボリックリンクなら、そのリンクだけ外す。実体のファイルは残す。
 

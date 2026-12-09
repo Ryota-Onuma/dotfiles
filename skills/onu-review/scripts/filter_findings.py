@@ -10,9 +10,8 @@ from pathlib import Path
 
 from onu_review_lib import CRITICAL
 
-STYLE_PREFIXES = ("style", "format", "whitespace", "naming", "typo", "nitpick")
 SEVERITY_RANK = {"Pre-existing": 1, "Nit": 2, "Important": 3}
-TEST_DIRS = {"test", "tests", "__tests__", "spec"}
+TEST_DIRS = {"test", "tests", "__tests__"}
 TYPE_SUFFIXES = (
     "Test.kt",
     "Tests.kt",
@@ -33,10 +32,7 @@ def fingerprint(finding: dict) -> str:
 
 
 def style_only(finding: dict) -> bool:
-    if finding.get("style_only") or finding.get("category") == "style":
-        return True
-    scenario = str(finding.get("scenario", "")).strip().lower()
-    return scenario.startswith(STYLE_PREFIXES)
+    return bool(finding.get("style_only") or finding.get("category") == "style")
 
 
 def test_path(path: str) -> bool:
@@ -186,12 +182,8 @@ def apply_scope_and_proof(finding: dict, changed: set[str]) -> None:
     locs = locations_of(finding)
     if changed:
         inside = [loc for loc in locs if loc["file"] in changed]
-        outside = [loc for loc in locs if loc["file"] not in changed]
         if not inside:
             finding["severity"] = "Pre-existing"
-        elif finding.get("severity") == "Pre-existing":
-            store_locations(finding, inside + outside)
-            finding["severity"] = "Important"
     if finding.get("in_diff") is False:
         finding["severity"] = "Pre-existing"
     if finding.get("severity") == "Important" and not valid_proof(finding):

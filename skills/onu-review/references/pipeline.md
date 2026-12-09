@@ -61,4 +61,4 @@ The first line is the Important count. If it is zero, the report says there are 
 
 `python3 scripts/rounds.py --review-id <id> [--delta]`
 
-At most 3 rounds. Round 2 and round 3 require `--delta` and look only at what changed since the previous round.
+The id is one path segment: a letter or digit, then at most 80 of those or `.`, `_`, `-`. At most 3 rounds. Round 2 and round 3 require `--delta` and look only at what changed since the previous round.
